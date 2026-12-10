@@ -45,6 +45,7 @@ const pool = new Pool({
 // -----------------------------
 const WORKER_MIN = 1;
 const WORKER_MAX = 20;
+const VALID_FINCAS = new Set(["P1", "P2", "TRCRO"]);
 const REPORT_PASSWORD = process.env.REPORT_PASSWORD || "P1-INFORME-2026";
 const APP_ACCESS_PASSWORD = process.env.APP_ACCESS_PASSWORD || REPORT_PASSWORD;
 const SESSION_COOKIE_NAME = "punta_banda_session";
@@ -947,6 +948,11 @@ function isValidClientRecordId(value) {
     .test(String(value || "").trim());
 }
 
+function normalizeFinca(value) {
+  const normalized = String(value || "").trim().toUpperCase();
+  return VALID_FINCAS.has(normalized) ? normalized : null;
+}
+
 function parseClientTimestamp(value) {
   const text = String(value || "").trim();
   if (!text) return new Date();
@@ -983,7 +989,7 @@ app.post("/api/manual-records", async (req, res) => {
     if (!lObj) {
       return res.status(400).json({ error: "Lámina inválida" });
     }
-    if (!/^(P1|P2)$/.test(fincaValue)) {
+    if (!normalizeFinca(fincaValue)) {
       return res.status(400).json({ error: "Finca inválida" });
     }
     if (!Number.isInteger(amount) || amount < 1 || amount > 500) {
@@ -1130,10 +1136,14 @@ app.post("/api/scan", async (req, res) => {
 
     const workerName = await getPersistedWorkerName(wObj.code);
     const laminaNombre = laminaDb.nombre || lObj.id;
-    const fincaValue = (() => {
-      const value = String(finca || "").trim().toUpperCase();
-      return /^(P1|P2)$/.test(value) ? value : null;
-    })();
+    const requestedFinca = String(finca || "").trim();
+    const fincaValue = normalizeFinca(requestedFinca);
+
+    if (requestedFinca && !fincaValue) {
+      return res.status(400).json({
+        error: "Finca inválida. Valores permitidos: P1, P2 o TRCRO",
+      });
+    }
 
     const savedReg = await saveScan(
       wObj,
@@ -2199,6 +2209,7 @@ module.exports = {
   formatLocalTimestampForDatabase,
   isValidClientRecordId,
   minutesToExcelDuration,
+  normalizeFinca,
   parseCookies,
   parseClientTimestamp,
   parseGrado,

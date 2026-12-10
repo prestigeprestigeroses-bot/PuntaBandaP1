@@ -12,6 +12,7 @@ const {
   formatMinutesAsHHMM,
   isValidClientRecordId,
   minutesToExcelDuration,
+  normalizeFinca,
   parseCookies,
   parseClientTimestamp,
   parseGrado,
@@ -19,6 +20,18 @@ const {
   parseWorker,
   verifySessionToken,
 } = require("../server");
+
+test("acepta TRCRO como finca y conserva las fincas existentes", () => {
+  assert.equal(normalizeFinca("p1"), "P1");
+  assert.equal(normalizeFinca("P2"), "P2");
+  assert.equal(normalizeFinca(" trcro "), "TRCRO");
+  assert.equal(normalizeFinca("OTRA"), null);
+
+  const htmlPath = path.join(__dirname, "..", "public", "index.html");
+  const html = fs.readFileSync(htmlPath, "utf8");
+  assert.match(html, /<option value="TRCRO">TRCRO<\/option>/);
+  assert.match(html, /\["P1", "P2", "TRCRO"\]\.includes\(up\)/);
+});
 
 test("crea sesiones firmadas, rechaza alteraciones y respeta el vencimiento", () => {
   const createdAt = Date.UTC(2026, 10, 27, 8, 0, 0);

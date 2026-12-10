@@ -774,6 +774,7 @@
         <select id="manualSpecialFinca" required>
           <option value="P1" selected>P1</option>
           <option value="P2">P2</option>
+          <option value="TRCRO">TRCRO</option>
         </select>
       </label>
       <label>Cantidad de ramos
@@ -848,7 +849,7 @@
 
         <div class="hint" style="margin-top:8px;">
           Escanee una etiqueta completa con la pistola.<br>
-          Ejemplo: <span class="mono">B01-T20-G60-L1-V01-P1</span><br>
+          Ejemplo: <span class="mono">B01-T20-G60-L1-V01-P1</span> o <span class="mono">B01-T20-G60-L1-V01-TRCRO</span><br>
           El registro se enviará inmediatamente; los códigos parciales no se guardan.
         </div>
 
@@ -931,6 +932,7 @@
           <select id="historicalEntryFinca" required>
             <option value="P1" selected>P1</option>
             <option value="P2">P2</option>
+            <option value="TRCRO">TRCRO</option>
           </select>
         </label>
         <label>Cantidad de registros
@@ -2867,7 +2869,7 @@ function parseG(code) {
 
   function parseFinca(code) {
     const up = String(code || "").trim().toUpperCase();
-    if (up === "P1" || up === "P2") return { raw: up, finca: up };
+    if (["P1", "P2", "TRCRO"].includes(up)) return { raw: up, finca: up };
     return null;
   }
 
@@ -3071,7 +3073,7 @@ async function submitManualSpecialRecords() {
   const laminaObj = parseL(laminaCode);
   const allowedGrades = new Set(["NACIONAL", "BAJAS", "NACIONAL GRANEL", "BAJAS GRANEL"]);
 
-  if (!workerObj || !varietyObj || !gradeObj || !allowedGrades.has(gradeObj.grado) || !laminaObj || !/^(P1|P2)$/.test(fincaCode) || !Number.isInteger(quantity) || quantity < 1 || quantity > 500) {
+  if (!workerObj || !varietyObj || !gradeObj || !allowedGrades.has(gradeObj.grado) || !laminaObj || !parseFinca(fincaCode) || !Number.isInteger(quantity) || quantity < 1 || quantity > 500) {
     manualSpecialStatus.textContent = "Revise bonchador, variedad, grado, lámina, finca y cantidad (1 a 500).";
     manualSpecialStatus.style.color = "#fda4af";
     return;
@@ -3155,7 +3157,7 @@ async function submitHistoricalRecords() {
   const validDate = /^\d{4}-\d{2}-\d{2}$/.test(date);
   const validTime = /^\d{2}:\d{2}(?::\d{2})?$/.test(time);
 
-  if (!validDate || !validTime || !workerObj || !varietyObj || !gradeObj || !laminaObj || !/^(P1|P2)$/.test(finca) || !Number.isInteger(quantity) || quantity < 1 || quantity > 500) {
+  if (!validDate || !validTime || !workerObj || !varietyObj || !gradeObj || !laminaObj || !parseFinca(finca) || !Number.isInteger(quantity) || quantity < 1 || quantity > 500) {
     historicalEntryStatus.style.color = "#fda4af";
     historicalEntryStatus.textContent = "Revise fecha, hora, bonchador, tallos, variedad, grado, lámina, finca y cantidad.";
     return;
