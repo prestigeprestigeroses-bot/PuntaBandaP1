@@ -774,6 +774,7 @@
         <select id="manualSpecialFinca" required>
           <option value="P1" selected>P1</option>
           <option value="P2">P2</option>
+          <option value="P3">P3</option>
           <option value="TRCRO">TRCRO</option>
         </select>
       </label>
@@ -932,6 +933,7 @@
           <select id="historicalEntryFinca" required>
             <option value="P1" selected>P1</option>
             <option value="P2">P2</option>
+            <option value="P3">P3</option>
             <option value="TRCRO">TRCRO</option>
           </select>
         </label>
@@ -2869,7 +2871,7 @@ function parseG(code) {
 
   function parseFinca(code) {
     const up = String(code || "").trim().toUpperCase();
-    if (["P1", "P2", "TRCRO"].includes(up)) return { raw: up, finca: up };
+    if (["P1", "P2", "P3", "TRCRO"].includes(up)) return { raw: up, finca: up };
     return null;
   }
 

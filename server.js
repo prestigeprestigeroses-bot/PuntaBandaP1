@@ -45,7 +45,7 @@ const pool = new Pool({
 // -----------------------------
 const WORKER_MIN = 1;
 const WORKER_MAX = 20;
-const VALID_FINCAS = new Set(["P1", "P2", "TRCRO"]);
+const VALID_FINCAS = new Set(["P1", "P2", "P3", "TRCRO"]);
 const REPORT_PASSWORD = process.env.REPORT_PASSWORD || "P1-INFORME-2026";
 const APP_ACCESS_PASSWORD = process.env.APP_ACCESS_PASSWORD || REPORT_PASSWORD;
 const SESSION_COOKIE_NAME = "punta_banda_session";
@@ -1141,7 +1141,7 @@ app.post("/api/scan", async (req, res) => {
 
     if (requestedFinca && !fincaValue) {
       return res.status(400).json({
-        error: "Finca inválida. Valores permitidos: P1, P2 o TRCRO",
+        error: "Finca inválida. Valores permitidos: P1, P2, P3 o TRCRO",
       });
     }
 

@@ -21,16 +21,18 @@ const {
   verifySessionToken,
 } = require("../server");
 
-test("acepta TRCRO como finca y conserva las fincas existentes", () => {
+test("acepta P3 y TRCRO como fincas y conserva las fincas existentes", () => {
   assert.equal(normalizeFinca("p1"), "P1");
   assert.equal(normalizeFinca("P2"), "P2");
+  assert.equal(normalizeFinca("p3"), "P3");
   assert.equal(normalizeFinca(" trcro "), "TRCRO");
   assert.equal(normalizeFinca("OTRA"), null);
 
   const htmlPath = path.join(__dirname, "..", "public", "index.html");
   const html = fs.readFileSync(htmlPath, "utf8");
+  assert.match(html, /<option value="P3">P3<\/option>/);
   assert.match(html, /<option value="TRCRO">TRCRO<\/option>/);
-  assert.match(html, /\["P1", "P2", "TRCRO"\]\.includes\(up\)/);
+  assert.match(html, /\["P1", "P2", "P3", "TRCRO"\]\.includes\(up\)/);
 });
 
 test("crea sesiones firmadas, rechaza alteraciones y respeta el vencimiento", () => {
