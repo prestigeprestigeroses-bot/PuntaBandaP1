@@ -11,7 +11,7 @@
     }
     *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
     body{margin:0;background:var(--bg);color:var(--text)}
-    .wrap{max-width:1250px;margin:0 auto;padding:16px}
+    .wrap{max-width:1500px;margin:0 auto;padding:16px}
     .top{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
     .title{font-weight:900;font-size:18px}
     .status{display:flex;gap:8px;align-items:center;color:var(--muted);font-size:13px}
@@ -457,7 +457,20 @@
   backdrop-filter: blur(10px);
 }
 
-    .scroll{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:12px;margin-top:10px}
+    .recentRecords{
+      max-height:clamp(400px,65vh,720px);
+      overflow:auto;
+      border:1px solid var(--line);
+      border-radius:12px;
+      margin-top:10px;
+    }
+    .recentRecords table{min-width:960px;font-size:15px}
+    .recentRecords .pill,.recentRecords .btnDeleteScan{font-size:14px}
+    .recentRecords th{background:var(--panel);z-index:1}
+    .recentRecords td{vertical-align:middle}
+    .recentRecords td:first-child{white-space:nowrap}
+    .recentRecordsTitle{font-size:17px;font-weight:800;padding:6px 12px}
+    #countInfo{font-size:14px}
     table{width:100%;border-collapse:collapse;font-size:12px}
     thead th{position:sticky;top:0;background:rgba(15,27,47,.95);color:var(--muted);text-align:left;padding:10px 8px;border-bottom:1px solid var(--line)}
     tbody td{padding:10px 8px;border-bottom:1px solid rgba(31,51,88,.6);vertical-align:top}
@@ -725,22 +738,6 @@
 </div>
 <div id="laminaCards" class="kpiGrid" style="margin-top:10px;"></div>
 
-<div class="split" style="margin-top:12px;">
-  <div class="pill">Resumen por variedad</div>
-</div>
-<div class="scroll" style="margin-top:8px;">
-  <table>
-    <thead>
-      <tr>
-        <th>Variedad</th>
-        <th>Registros</th>
-        <th>Tallos</th>
-      </tr>
-    </thead>
-    <tbody id="tbVariedad"></tbody>
-  </table>
-</div>
-
 <details class="manualSpecialSection">
   <summary class="collapsibleSummary manualSpecialHeader">
     <span id="manualSpecialTitle" class="manualSpecialTitle">Ingreso manual de ramos especiales</span>
@@ -792,7 +789,7 @@
 </details>
 
       <div class="split" style="margin-top:12px;">
-  <div class="pill">Últimos registros</div>
+  <div class="pill recentRecordsTitle">Últimos registros</div>
 
   <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
     <select id="workerFilter" style="width:220px;">
@@ -811,7 +808,7 @@
   </div>
 </div>
 
-      <div class="scroll" style="margin-top:8px;">
+      <div class="recentRecords">
         <table>
           <thead>
             <tr>
@@ -1046,7 +1043,6 @@
   const laminaCards = $("laminaCards");
 
 const tbLamina = $("tbLamina");
-const tbVariedad = $("tbVariedad");
 
 function redirectToLoginIfUnauthorized(response) {
   if (response?.status !== 401) return false;
@@ -2463,30 +2459,6 @@ div.className = `kpiCard laminaCard ${colorClass}`;
 }
 
 
-function renderSummaryByVariedad() {
-  const rows = getConfirmedFilteredScans();
-  const map = {};
-
-  for (const r of rows) {
-    const key = String(r.variedad_nombre || r.variedad_id || "—").trim();
-    if (!map[key]) map[key] = { registros: 0, tallos: 0 };
-    map[key].registros += 1;
-    map[key].tallos += Number(r.tallos || 0);
-  }
-
-  const sorted = Object.entries(map).sort((a, b) => b[1].registros - a[1].registros);
-
-  tbVariedad.innerHTML = sorted.map(([variedad, vals]) => `
-    <tr>
-      <td><span class="pill mono">${variedad}</span></td>
-      <td>${vals.registros}</td>
-      <td>${vals.tallos}</td>
-    </tr>
-  `).join("") || `
-    <tr><td colspan="3" class="hint">Sin datos</td></tr>
-  `;
-}
-
 function populateManualSpecialOptions() {
   if (manualSpecialWorker) {
     const currentWorker = manualSpecialWorker.value;
@@ -2653,7 +2625,6 @@ function renderAll() {
   drawWorkerChart(graphWorkers, counts, stems);
   renderWorkerCards(displayWorkers, counts, stems);
   renderSummaryByLamina();
-  renderSummaryByVariedad();
   renderManualSpecialSummary();
   populateManualSpecialOptions();
   populateFilterOptions();
@@ -3826,7 +3797,6 @@ if (msg.kind === "delete" && msg.id) {
   drawWorkerChart(graphWorkers, counts, stems, true);
   renderWorkerCards(displayWorkers, counts, stems);
   renderSummaryByLamina();
-  renderSummaryByVariedad();
   renderManualSpecialSummary();
   populateManualSpecialOptions();
   populateFilterOptions();
