@@ -261,7 +261,7 @@ app.post("/api/workers", async (req, res) => {
     );
     workerNameMap[workerCode] = workerName;
 
-    await updateTodayWorkerName(workerCode, workerName);
+    await updateWorkerNameForDay(workerCode, workerName, new Date());
     broadcast({ kind: "workers", workers: buildWorkersList() });
 
     res.json({ ok: true, code: workerCode, name: workerName });
@@ -678,7 +678,7 @@ async function ensureWorkerNamesTable() {
     )
   `);
 
-  // Conserva los nombres que ya estaban escritos en registros anteriores.
+  // Solo recuperar nombres de la jornada actual para el catálogo de hoy.
   await pool.query(`
     INSERT INTO public.worker_names (code, name)
     SELECT DISTINCT ON (UPPER(worker))
@@ -686,12 +686,13 @@ async function ensureWorkerNamesTable() {
       TRIM(worker_name)
     FROM public.scans
     WHERE worker IS NOT NULL
+      AND ts >= $1 AND ts < $2
       AND worker_name IS NOT NULL
       AND TRIM(worker_name) <> ''
       AND UPPER(TRIM(worker_name)) <> UPPER(TRIM(worker))
     ORDER BY UPPER(worker), ts DESC
     ON CONFLICT (code) DO NOTHING
-  `);
+  `, workerDayRange(new Date()));
 
   workerNamesTableReady = true;
 }
@@ -726,15 +727,17 @@ async function getPersistedWorkerName(workerCode) {
   return name;
 }
 
-async function updateTodayWorkerName(workerCode, workerName) {
-  await ensureScansNameColumns();
-
-  const start = new Date();
+function workerDayRange(date) {
+  const start = new Date(date);
   start.setHours(0, 0, 0, 0);
   const end = new Date(start);
   end.setDate(end.getDate() + 1);
+  return [start, end];
+}
 
-  await pool.query(
+async function updateWorkerNameForDay(workerCode, workerName, date) {
+  await ensureScansNameColumns();
+  const result = await pool.query(
     `
     UPDATE public.scans
     SET worker_name = $2
@@ -742,8 +745,9 @@ async function updateTodayWorkerName(workerCode, workerName) {
       AND ts >= $3
       AND ts < $4
     `,
-    [String(workerCode || "").toUpperCase(), workerName || workerCode, start, end]
+    [workerCode, workerName, ...workerDayRange(date)]
   );
+  return result.rowCount;
 }
 
 async function saveScan(
@@ -961,6 +965,52 @@ function parseClientTimestamp(value) {
   return Number.isNaN(timestamp.getTime()) ? null : timestamp;
 }
 
+function historicalWorkerSelection(input) {
+  const date = parseHistoricalTimestamp(input.date, "00:00");
+  const worker = String(input.worker || "").trim().toUpperCase();
+  if (!date || date >= workerDayRange(new Date())[0] || !/^B(?:0[1-9]|1\d|20)$/.test(worker)) {
+    return null;
+  }
+  return { date, worker };
+}
+
+function historicalWorkerName(value) {
+  const name = typeof value === "string" ? value.trim() : "";
+  return name.length <= 120 ? name : "";
+}
+
+app.get("/api/historical-worker", async (req, res) => {
+  const selection = historicalWorkerSelection(req.query);
+  if (!selection) return res.status(400).json({ error: "Seleccione una fecha pasada y un bonchador válido." });
+  try {
+    await ensureScansNameColumns();
+    const { rows } = await pool.query(`
+      SELECT TRIM(worker_name) AS name, COUNT(*)::integer AS count
+      FROM scans
+      WHERE UPPER(worker) = $1 AND ts >= $2 AND ts < $3
+      GROUP BY TRIM(worker_name)
+      ORDER BY name
+    `, [selection.worker, ...workerDayRange(selection.date)]);
+    res.json({ names: rows });
+  } catch (err) {
+    console.error("GET /api/historical-worker:", err);
+    res.status(500).json({ error: "No se pudo consultar la pareja de esa fecha." });
+  }
+});
+
+app.patch("/api/historical-worker", async (req, res) => {
+  const selection = historicalWorkerSelection(req.body || {});
+  const name = historicalWorkerName(req.body?.workerName);
+  if (!selection || !name) return res.status(400).json({ error: "Revise la fecha pasada, el código y el nombre de la pareja." });
+  try {
+    const count = await updateWorkerNameForDay(selection.worker, name, selection.date);
+    res.json({ count });
+  } catch (err) {
+    console.error("PATCH /api/historical-worker:", err);
+    res.status(500).json({ error: "No se pudo corregir el nombre de la pareja." });
+  }
+});
+
 app.post("/api/manual-records", async (req, res) => {
   try {
     const { date, time, worker, tallos, variedad, grado, lamina, finca, quantity } = req.body || {};
@@ -996,10 +1046,15 @@ app.post("/api/manual-records", async (req, res) => {
       return res.status(400).json({ error: "La cantidad de registros debe estar entre 1 y 500" });
     }
 
+    const past = timestamp < workerDayRange(new Date())[0];
+    const historicalName = historicalWorkerName(req.body.workerName);
+    if (past && !historicalName) {
+      return res.status(400).json({ error: "Escriba el nombre de la pareja que trabajó ese día." });
+    }
     const [variedadDb, laminaDb, workerName] = await Promise.all([
       getVariedadById(vObj.variedad_id),
       getLaminaActiva(lObj.id),
-      getPersistedWorkerName(wObj.code),
+      past ? historicalName : getPersistedWorkerName(wObj.code),
     ]);
     if (!variedadDb) {
       return res.status(400).json({ error: `La variedad ${vObj.variedad_id} no existe` });
@@ -1275,9 +1330,11 @@ function buildWorkerPerformance(rows, lunchMinutes = 30) {
 
   for (const source of rows || []) {
     const worker = String(source.worker || "SIN CÓDIGO").trim().toUpperCase() || "SIN CÓDIGO";
-    const current = byWorker.get(worker) || {
+    const workerName = String(source.worker_name || worker).trim() || worker;
+    const key = JSON.stringify([worker, workerName.toUpperCase()]);
+    const current = byWorker.get(key) || {
       worker,
-      workerName: String(source.worker_name || worker).trim() || worker,
+      workerName,
       activeDays: 0,
       ramos: 0,
       tallos: 0,
@@ -1292,8 +1349,7 @@ function buildWorkerPerformance(rows, lunchMinutes = 30) {
     current.recordedTotalMinutes += recordedMinutes;
     current.lunchTotalMinutes += lunchMinutes;
     current.effectiveTotalMinutes += Math.max(0, recordedMinutes - lunchMinutes);
-    if (source.worker_name) current.workerName = String(source.worker_name).trim() || current.workerName;
-    byWorker.set(worker, current);
+    byWorker.set(key, current);
   }
 
   return [...byWorker.values()]
@@ -1365,8 +1421,9 @@ app.post("/api/reports/worker-performance", async (req, res) => {
         AND s.local_ts::date <= $2::date
       GROUP BY
         s.local_ts::date,
-        COALESCE(NULLIF(UPPER(TRIM(s.worker)), ''), 'SIN CÓDIGO')
-      ORDER BY work_date, worker
+        COALESCE(NULLIF(UPPER(TRIM(s.worker)), ''), 'SIN CÓDIGO'),
+        UPPER(TRIM(s.worker_name))
+      ORDER BY work_date, worker, worker_name
       `,
       [dateFrom, dateTo]
     );

@@ -239,6 +239,18 @@ test("calcula rendimiento desde el primer ramo hasta el último y descuenta comi
   assert.equal(result[1].over400, false);
 });
 
+test("el informe distingue parejas distintas que usaron el mismo código", () => {
+  const rows = [
+    { work_date: "2026-11-20", worker: "B02", worker_name: "Ana/Luz", ramos: 10, tallos: 250, raw_minutes: 90 },
+    { work_date: "2026-11-21", worker: "B02", worker_name: "José/Iván", ramos: 20, tallos: 500, raw_minutes: 150 },
+  ];
+  const result = buildWorkerPerformance(rows);
+  assert.deepEqual(result.map(row => [row.workerName, row.ramos, row.stemsPerHour]), [
+    ["Ana/Luz", 10, 250],
+    ["José/Iván", 20, 250],
+  ]);
+});
+
 test("no inventa rendimiento cuando solo existe un ramo registrado en el día", () => {
   const [result] = buildWorkerPerformance([
     { worker: "B03", worker_name: "Pareja 3", ramos: 1, tallos: 25, raw_minutes: 0 },

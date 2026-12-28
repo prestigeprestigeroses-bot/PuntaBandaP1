@@ -864,7 +864,7 @@
         </div>
       </details>
 
-      <label style="margin-top:12px;">Nombres de bonchadores</label>
+      <label style="margin-top:12px;">Nombres de bonchadores de hoy</label>
       <div id="namesBox" style="display:grid;grid-template-columns:1fr;gap:8px;"></div>
       <button id="btnSaveNames" class="ghost" type="button" style="margin-top:8px;">Guardar nombres</button>
 
@@ -898,9 +898,16 @@
         <label>Hora
           <input id="historicalEntryTime" type="time" step="1" required />
         </label>
-        <label>Bonchador
+        <label>Código de bonchador
           <select id="historicalEntryWorker" required></select>
         </label>
+        <div class="full">
+          <label>Nombre de la pareja de esa fecha
+            <input id="historicalWorkerName" maxlength="120" placeholder="Ej. José / Iván" required />
+          </label>
+          <div id="historicalWorkerInfo" class="hint" role="status"></div>
+          <button id="correctHistoricalName" type="button" hidden>Corregir nombre en los registros de ese día</button>
+        </div>
         <label>Tallos por ramo
           <input id="historicalEntryStems" type="number" min="1" max="999" step="1" value="25" required />
         </label>
@@ -1085,6 +1092,11 @@ function redirectToLoginIfUnauthorized(response) {
   const historicalEntryDate = $("historicalEntryDate");
   const historicalEntryTime = $("historicalEntryTime");
   const historicalEntryWorker = $("historicalEntryWorker");
+  const historicalWorkerName = $("historicalWorkerName");
+  const historicalWorkerInfo = $("historicalWorkerInfo");
+  const correctHistoricalName = $("correctHistoricalName");
+  let historicalLookup = 0;
+  let historicalCount = 0;
   const historicalEntryStems = $("historicalEntryStems");
   const historicalEntryVariety = $("historicalEntryVariety");
   const historicalEntryGrade = $("historicalEntryGrade");
@@ -1455,13 +1467,31 @@ function isReprocesoLaminaRecord(r) {
     return [...active, ...inactive];
   }
 
+  let visibleWorkerNames = {};
+  function updateVisibleWorkerNames() {
+    visibleWorkerNames = workerNameMap;
+    if (isHistoryMode()) {
+      visibleWorkerNames = {};
+      for (const row of scans) {
+        const name = row.worker_name || row.worker;
+        const previous = visibleWorkerNames[row.worker];
+        visibleWorkerNames[row.worker] = previous && previous !== name ? "Varios nombres" : name;
+      }
+    }
+    const labels = workers.map(w => `${w} - ${visibleWorkerNames[w] || w}`);
+    if (workerFilter.options.length !== labels.length + 1 ||
+        labels.some((label, i) => workerFilter.options[i + 1].textContent !== label)) {
+      renderWorkerFilter();
+    }
+  }
+
   function buildLegend(displayWorkers) {
     legend.innerHTML = "";
     for (const w of displayWorkers) {
-      const name = workerNameMap[w] || w;
+      const name = visibleWorkerNames[w] || w;
       const div = document.createElement("div");
       div.className = "legItem";
-      div.innerHTML = `<span class="sw" style="background:${workerColors[w] || "#93C5FD"}"></span><span class="mono">${w}</span><span class="hint">${name}</span>`;
+      div.innerHTML = `<span class="sw" style="background:${workerColors[w] || "#93C5FD"}"></span><span class="mono">${w}</span><span class="hint">${escapeHtml(name)}</span>`;
       legend.appendChild(div);
     }
   }
@@ -1733,7 +1763,7 @@ function isReprocesoLaminaRecord(r) {
 
     const groupW = usableW / Math.max(1, displayWorkers.length);
     const barW = Math.max(34, Math.min(82, groupW - 20));
-    drawAxisX(ctx, padL, padR, padT, padB, W, H, displayWorkers, workerNameMap, groupW, "");
+    drawAxisX(ctx, padL, padR, padT, padB, W, H, displayWorkers, visibleWorkerNames, groupW, "");
 
     const radius = Math.min(10, barW/2);
     const targetHeights = values.map(v => (v / niceMax) * Math.max(0, usableH));
@@ -1839,7 +1869,7 @@ function isReprocesoLaminaRecord(r) {
 
       drawGridAndAxis(ctx, padL, padR, padT, padB, W, H, niceMax);
       drawAxisY(ctx, padL, padR, padT, padB, W, H, niceMax, 5, "Ramos");
-      drawAxisX(ctx, padL, padR, padT, padB, W, H, displayWorkers, workerNameMap, (W - padL - padR)/Math.max(1, displayWorkers.length), "Bonchadores");
+      drawAxisX(ctx, padL, padR, padT, padB, W, H, displayWorkers, visibleWorkerNames, (W - padL - padR)/Math.max(1, displayWorkers.length), "Bonchadores");
 
       renderAt(p);
 
@@ -1874,7 +1904,7 @@ function isReprocesoLaminaRecord(r) {
 
     if (hit){
       const color = workerColors[hit.worker] || "#93C5FD";
-      const name = (workerNameMap[hit.worker] || hit.worker);
+      const name = escapeHtml(visibleWorkerNames[hit.worker] || hit.worker);
       const html = `
         <div class="tt-head">${hit.worker} · ${name}</div>
         <div class="tt-row"><span class="tt-swatch" style="background:${color}"></span> <b>${hit.ramos}</b>&nbsp;ramos</div>
@@ -1999,7 +2029,7 @@ function isReprocesoLaminaRecord(r) {
     workerCards.innerHTML = "";
 
     for (const w of displayWorkers) {
-      const name = workerNameMap[w] || w;
+      const name = visibleWorkerNames[w] || w;
       const ramos = counts[w] || 0;
       const tallos = stems[w] || 0;
       const pendingRamos = pendingByWorker[w] || 0;
@@ -2147,7 +2177,7 @@ function isReprocesoLaminaRecord(r) {
           <div class="name workerNameHeader">
   <span class="sw" style="display:inline-block;width:14px;height:14px;border-radius:4px;background:${workerColors[w] || "#93C5FD"};margin-right:10px"></span>
   <span class="workerCode">${w}</span>
-  <span class="workerRealName">${name}</span>
+  <span class="workerRealName">${escapeHtml(name)}</span>
 </div>
           <div class="pill">${windowSel.value === "hour" ? "hora" : "hoy"}</div>
         </div>
@@ -2182,7 +2212,7 @@ function isReprocesoLaminaRecord(r) {
       row.className = "row2";
       row.innerHTML = `
         <input class="mono" value="${w}" disabled />
-        <input data-worker="${w}" placeholder="Nombre (ej: Juan)" value="${(workerNameMap[w] || w)}" />
+        <input data-worker="${w}" placeholder="Nombre (ej: Juan)" value="${escapeHtml(workerNameMap[w] || w)}" />
       `;
       namesBox.appendChild(row);
     }
@@ -2197,7 +2227,7 @@ function isReprocesoLaminaRecord(r) {
   for (const w of workers) {
     const option = document.createElement("option");
     option.value = w;
-    option.textContent = `${w} - ${workerNameMap[w] || w}`;
+    option.textContent = `${w} - ${visibleWorkerNames[w] || w}`;
 
     if (current === w) option.selected = true;
 
@@ -2329,7 +2359,7 @@ function isReprocesoLaminaRecord(r) {
     tr.innerHTML = `
       <td class="mono">${fmtTime(r.ts)}</td>
       <td><span class="pill">${r.worker || ""}</span></td>
-      <td>${name}</td>
+      <td>${escapeHtml(name)}</td>
       <td>${r.tallos ?? ""}</td>
       <td><span class="pill mono">${r.variedad_nombre ?? r.variedad_id ?? "—"}</span></td>
       <td>${r.grado_cm || ""}</td>
@@ -2491,10 +2521,9 @@ function populateManualSpecialOptions() {
 
   if (historicalEntryWorker) {
     const currentWorker = historicalEntryWorker.value;
-    historicalEntryWorker.innerHTML = workers.map(code => {
-      const name = workerNameMap[code] || code;
-      return `<option value="${escapeHtml(code)}">${escapeHtml(code)} - ${escapeHtml(name)}</option>`;
-    }).join("");
+    historicalEntryWorker.innerHTML = workers.map(code =>
+      `<option value="${escapeHtml(code)}">${escapeHtml(code)}</option>`
+    ).join("");
     historicalEntryWorker.value = workers.includes(currentWorker)
       ? currentWorker
       : (workers.includes("B01") ? "B01" : (workers[0] || ""));
@@ -2502,10 +2531,9 @@ function populateManualSpecialOptions() {
 
   if (recordRemovalWorker) {
     const currentWorker = recordRemovalWorker.value;
-    recordRemovalWorker.innerHTML = workers.map(code => {
-      const name = workerNameMap[code] || code;
-      return `<option value="${escapeHtml(code)}">${escapeHtml(code)} - ${escapeHtml(name)}</option>`;
-    }).join("");
+    recordRemovalWorker.innerHTML = workers.map(code =>
+      `<option value="${escapeHtml(code)}">${escapeHtml(code)}</option>`
+    ).join("");
     recordRemovalWorker.value = workers.includes(currentWorker)
       ? currentWorker
       : (workers.includes("B01") ? "B01" : (workers[0] || ""));
@@ -2521,7 +2549,7 @@ function setHistoricalEntryDefaults(force = false) {
   ].join(":");
 
   if (historicalEntryDate && (force || !historicalEntryDate.value)) {
-    historicalEntryDate.value = selectedHistoryDate || localDateKey(now);
+    if (!force || !historicalEntrySection.open) historicalEntryDate.value = selectedHistoryDate || localDateKey(now);
   }
   if (historicalEntryTime && (force || !historicalEntryTime.value)) {
     historicalEntryTime.value = timeValue;
@@ -2613,6 +2641,7 @@ function renderManualSpecialSummary() {
 }
 
 function renderAll() {
+  updateVisibleWorkerNames();
   const counts = countsByWorker();
   const stems  = stemsByWorkerFiltered();
   const pendingCounts = pendingCountsByWorker();
@@ -3112,6 +3141,77 @@ async function submitManualSpecialRecords() {
   }
 }
 
+async function loadHistoricalWorker() {
+  const lookup = ++historicalLookup;
+  const date = historicalEntryDate.value;
+  const worker = historicalEntryWorker.value;
+  historicalCount = 0;
+  correctHistoricalName.hidden = true;
+  historicalWorkerName.value = "";
+  historicalWorkerName.readOnly = date >= localDateKey();
+  historicalWorkerInfo.textContent = "";
+  if (!date || !worker) return;
+  if (date >= localDateKey()) {
+    historicalWorkerName.value = workerNameMap[worker] || worker;
+    historicalWorkerInfo.textContent = "Para cambiar la pareja actual, use Nombres de bonchadores de hoy.";
+    return;
+  }
+  historicalWorkerInfo.textContent = "Consultando registros…";
+  try {
+    const params = new URLSearchParams({ date, worker });
+    const res = await fetch(API + "/api/historical-worker?" + params, { cache: "no-store" });
+    if (redirectToLoginIfUnauthorized(res)) return;
+    if (!res.ok) throw new Error();
+    const { names } = await res.json();
+    if (lookup !== historicalLookup) return;
+    historicalCount = names.reduce((sum, row) => sum + row.count, 0);
+    if (!historicalCount) {
+      historicalWorkerInfo.textContent = "Sin registros para este código. Escriba la pareja que trabajó ese día.";
+      return;
+    }
+    const detail = names.map(row => `${row.name || worker} (${row.count} ramos)`).join(" · ");
+    historicalWorkerInfo.textContent = `Registrado ese día: ${detail}. Guardar añade ramos nuevos. Corregir cambia todos los ramos de este código en esa fecha.`;
+    if (names.length === 1 && !historicalWorkerName.value.trim() && names[0].name !== worker) {
+      historicalWorkerName.value = names[0].name || "";
+    }
+    correctHistoricalName.hidden = false;
+  } catch {
+    if (lookup === historicalLookup) historicalWorkerInfo.textContent = "No se pudo consultar la pareja. Vuelva a seleccionar la fecha.";
+  }
+}
+
+async function correctHistoricalWorker() {
+  const date = historicalEntryDate.value;
+  const worker = historicalEntryWorker.value;
+  const workerName = historicalWorkerName.value.trim();
+  if (!workerName) {
+    historicalWorkerInfo.textContent = "Escriba el nombre de la pareja.";
+    historicalWorkerName.focus();
+    return;
+  }
+  if (!confirm(`¿Cambiar a "${workerName}" el nombre de TODOS los ramos de ${worker} del ${date}? Hay ${historicalCount} ramos registrados.`)) return;
+  correctHistoricalName.disabled = true;
+  try {
+    const res = await fetch(API + "/api/historical-worker", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date, worker, workerName })
+    });
+    if (redirectToLoginIfUnauthorized(res)) return;
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    historicalEntryStatus.style.color = "#86efac";
+    historicalEntryStatus.textContent = `${data.count} ramos de ${worker} del ${date} actualizados a ${workerName}.`;
+    if (date === historicalEntryDate.value && worker === historicalEntryWorker.value) loadHistoricalWorker();
+    if (date === selectedHistoryDate) await refreshAll({ replace: true });
+  } catch {
+    historicalEntryStatus.style.color = "#fda4af";
+    historicalEntryStatus.textContent = "No se pudo confirmar la corrección. Consulte de nuevo la fecha.";
+  } finally {
+    correctHistoricalName.disabled = false;
+  }
+}
+
 async function submitHistoricalRecords() {
   const date = String(historicalEntryDate?.value || "").trim();
   const time = String(historicalEntryTime?.value || "").trim();
@@ -3136,9 +3236,12 @@ async function submitHistoricalRecords() {
     return;
   }
 
-  const workerLabel = workerNameMap[worker] && workerNameMap[worker] !== worker
-    ? `${worker} - ${workerNameMap[worker]}`
-    : worker;
+  const workerName = historicalWorkerName.value.trim();
+  if (!workerName) {
+    historicalWorkerName.focus();
+    return;
+  }
+  const workerLabel = `${worker} - ${workerName}`;
   const varietyLabel = variedadNameMap[variety] && variedadNameMap[variety] !== variety
     ? `${variety} - ${variedadNameMap[variety]}`
     : variety;
@@ -3162,6 +3265,7 @@ async function submitHistoricalRecords() {
         date,
         time,
         worker,
+        workerName,
         tallos: stems,
         variedad: variety,
         grado: gradeObj.raw,
@@ -3181,6 +3285,7 @@ async function submitHistoricalRecords() {
     historicalEntryStatus.style.color = "#86efac";
     historicalEntryStatus.textContent = `${data.count || quantity} registro(s) guardados correctamente en ${date}.`;
     historicalEntryQuantity.value = "1";
+    if (date === historicalEntryDate.value && worker === historicalEntryWorker.value) loadHistoricalWorker();
   } catch (err) {
     historicalEntryStatus.style.color = "#fda4af";
     historicalEntryStatus.textContent = err?.message || "No se pudieron guardar los registros.";
@@ -3275,12 +3380,9 @@ async function deleteSelectedWorkerRecords() {
   const worker = String(recordRemovalWorker?.value || "").trim().toUpperCase();
   if (!ids.length) return;
 
-  const workerLabel = workerNameMap[worker] && workerNameMap[worker] !== worker
-    ? `${worker} - ${workerNameMap[worker]}`
-    : worker;
   const confirmed = window.confirm(
     `Se archivarán ${ids.length} registro(s). Quedarán respaldados para recuperación.\n\n`
-    + `${workerLabel}\nFecha: ${date}\n\n¿Desea continuar?`
+    + `${worker}\nFecha: ${date}\n\n¿Desea continuar?`
   );
   if (!confirmed) return;
 
@@ -3600,10 +3702,15 @@ document.addEventListener("keydown", async (e) => {
   historicalEntrySection?.addEventListener("toggle", () => {
     if (historicalEntrySection.open) {
       if (recordRemovalSection?.open) recordRemovalSection.open = false;
+      if (isHistoryMode()) historicalEntryDate.value = selectedHistoryDate;
       setHistoricalEntryDefaults();
+      loadHistoricalWorker();
     }
     syncAdminToolFocusState();
   });
+  historicalEntryDate.addEventListener("change", loadHistoricalWorker);
+  historicalEntryWorker.addEventListener("change", loadHistoricalWorker);
+  correctHistoricalName.addEventListener("click", correctHistoricalWorker);
   historicalEntryForm?.addEventListener("submit", async (e) => {
     e.preventDefault();
     await submitHistoricalRecords();
@@ -3765,6 +3872,7 @@ document.addEventListener("keydown", async (e) => {
         }
 
         if (msg.kind === "scan" && msg.reg) {
+  if (localDateKey(new Date(msg.reg.ts)) !== selectedHistoryDate) return;
   rememberCatalogNames([msg.reg]);
   addScanIfNotExists(msg.reg);
   renderFast();
@@ -3785,6 +3893,7 @@ if (msg.kind === "delete" && msg.id) {
   }
 
   function renderFast() {
+  updateVisibleWorkerNames();
   const counts = countsByWorker();
   const stems  = stemsByWorkerFiltered();
       const pendingCounts = pendingCountsByWorker();
@@ -4049,6 +4158,7 @@ async function handleLocalDateRollover() {
     scans = [];
     pendingAll = {};
     setHistoricalEntryDefaults(true);
+    if (historicalEntrySection.open) loadHistoricalWorker();
     updateHistoryModeUI();
     await refreshAll({ replace: true });
     startSSE();
